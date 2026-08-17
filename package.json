@@ -1,0 +1,19 @@
+{
+  "name": "event-driven-commerce-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A modular event-driven commerce platform built to demonstrate reliable backend engineering.",
+  "workspaces": ["apps/api", "apps/admin"],
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "dev:api": "npm --workspace @commerce/api run dev",
+    "dev:worker": "npm --workspace @commerce/api run worker",
+    "dev:admin": "npm --workspace @commerce/admin run dev"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

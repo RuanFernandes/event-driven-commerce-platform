@@ -1,0 +1,94 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: commerce
+      POSTGRES_PASSWORD: commerce
+      POSTGRES_DB: commerce
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U commerce -d commerce"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: commerce
+      RABBITMQ_DEFAULT_PASS: commerce
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  mongo:
+    image: mongo:8
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: commerce
+      MONGO_INITDB_ROOT_PASSWORD: commerce
+    ports: ["27017:27017"]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok' localhost:27017/admin | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      CORS_ORIGIN: http://localhost:8080
+      DATABASE_URL: postgres://commerce:commerce@postgres:5432/commerce
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://commerce:commerce@rabbitmq:5672
+      MONGO_URL: mongodb://commerce:commerce@mongo:27017/?authSource=admin
+      MONGO_DB: commerce
+      JWT_SECRET: compose-only-secret-change-me
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: change-me-now
+      SEED_DATA: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+    ports: ["3000:3000"]
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    command: ["npm", "--workspace", "@commerce/api", "run", "start:worker"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://commerce:commerce@postgres:5432/commerce
+      RABBITMQ_URL: amqp://commerce:commerce@rabbitmq:5672
+      MONGO_URL: mongodb://commerce:commerce@mongo:27017/?authSource=admin
+      MONGO_DB: commerce
+      JWT_SECRET: compose-only-secret-change-me
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+
+  admin:
+    build:
+      context: .
+      dockerfile: Dockerfile.admin
+    depends_on: [api]
+    ports: ["8080:80"]

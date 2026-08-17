@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: docker compose up -d --wait postgres redis rabbitmq mongo
+      - name: Start API and worker
+        run: |
+          export NODE_ENV=development
+          export DATABASE_URL=postgres://commerce:commerce@localhost:5432/commerce
+          export REDIS_URL=redis://localhost:6379
+          export RABBITMQ_URL=amqp://commerce:commerce@localhost:5672
+          export MONGO_URL=mongodb://commerce:commerce@localhost:27017/?authSource=admin
+          export MONGO_DB=commerce
+          export JWT_SECRET=ci-only-secret-change-me
+          export ADMIN_EMAIL=admin@example.com
+          export ADMIN_PASSWORD=change-me-now
+          export SEED_DATA=true
+          nohup npm run dev:api > api.log 2>&1 &
+          nohup npm run dev:worker > worker.log 2>&1 &
+          for attempt in {1..30}; do curl --fail http://localhost:3000/health/ready && exit 0 || sleep 2; done
+          cat api.log
+          cat worker.log
+          exit 1
+      - run: npm run test:integration --workspace @commerce/api
